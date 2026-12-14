@@ -33,7 +33,6 @@ FEATURES = [
     "invoice_quantity",
     "invoice_dollars",
     "Freight",
-    "days_po_to_invoice",
     "total_item_quantity",
     "total_item_dollars",
     "avg_receiving_delay",

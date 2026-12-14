@@ -3,7 +3,7 @@
 An end-to-end machine learning and accounting-reconciliation application (`Python`, `scikit-learn`, `SQLite`, `Plotly`, `Streamlit`) for analyzing vendor purchase-order (PO) invoices across two workflows:
 
 1. **Freight Cost Prediction:** Predicts expected freight cost from invoice dollar value (`LinearRegression`) and plots the cost curve.
-2. **Invoice Risk Detection:** Combines a `RandomForestClassifier` (with `StandardScaler`) risk score with deterministic PO-reconciliation rules (invoice vs. item dollar mismatch `> $5`, or average receiving delay `> 10` days).
+2. **Invoice Risk Detection:** Combines a `RandomForestClassifier` (with `StandardScaler`) risk score with deterministic PO-reconciliation rules (invoice vs. item dollar mismatch `> $5`, quantity mismatch `> 0`, average receiving delay `> 10` days, or anomalous freight relative to expected freight and invoice value).
 
 ## End-to-End Flow
 
@@ -50,7 +50,7 @@ SQLite (data/inventory.db)
 
 ## Running Tests
 
-Run the automated test suite (inference validation, synthetic SQLite pipeline retraining, and Streamlit UI tests — 14 tests total):
+Run the automated test suite (inference validation, synthetic SQLite pipeline retraining, and Streamlit UI tests — 18 tests total):
 ```bash
 python -m unittest discover -s tests -v
 ```
@@ -69,4 +69,4 @@ Retraining requires the source SQLite database at `data/inventory.db` containing
   ```
 
 ### Modeling Note
-In the source database, the `vendor_invoice.Approval` column does not contain binary audit pass/fail ground-truth labels (most rows are `NULL`, with a subset listing a single approver name). Consequently, `invoice_flagging` derives a rule-based proxy target (`|invoice_dollars - total_item_dollars| > 5` or `avg_receiving_delay > 10`) for training the classifier, while `inference/predict_invoice_flag.py` runs both the ML risk classifier and explicit deterministic reconciliation checks (`Predicted_Flag = ML_Predicted_Flag | Rule_Flag`) so accounting discrepancies are never missed.
+In the source database, the `vendor_invoice.Approval` column does not contain binary audit pass/fail ground-truth labels (most rows are `NULL`, with a subset listing a single approver name). Consequently, `invoice_flagging` derives a rule-based proxy target (`|invoice_dollars - total_item_dollars| > 5`, `|invoice_quantity - total_item_quantity| > 0`, or `avg_receiving_delay > 10`) for training the classifier, while `inference/predict_invoice_flag.py` runs both the ML risk classifier and explicit deterministic reconciliation checks (`Predicted_Flag = ML_Predicted_Flag | Rule_Flag`, adding freight anomaly detection against expected freight and invoice value) so accounting discrepancies are never missed.

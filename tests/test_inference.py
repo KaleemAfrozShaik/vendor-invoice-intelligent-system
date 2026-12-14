@@ -32,7 +32,6 @@ class TestInvoiceFlagInference(unittest.TestCase):
             "invoice_quantity": [100],
             "invoice_dollars": [10500.0],
             "Freight": [58.0],
-            "days_po_to_invoice": [14],
             "total_item_quantity": [100],
             "total_item_dollars": [10500.0],
             "avg_receiving_delay": [5.0],
@@ -63,6 +62,50 @@ class TestInvoiceFlagInference(unittest.TestCase):
         row = res.iloc[0]
         self.assertEqual(int(row["Rule_Flag"]), 1)
         self.assertEqual(int(row["Predicted_Flag"]), 1)
+
+    def test_quantity_mismatch_is_flagged(self):
+        sample = self._base_sample()
+        sample["invoice_quantity"] = [101]
+        res = predict_invoice_flag(sample)
+        row = res.iloc[0]
+        self.assertEqual(float(row["Quantity_Mismatch"]), 1.0)
+        self.assertEqual(int(row["Freight_Flag"]), 0)
+        self.assertEqual(int(row["Rule_Flag"]), 1)
+        self.assertEqual(int(row["Predicted_Flag"]), 1)
+
+    def test_freight_anomaly_is_flagged(self):
+        extreme = self._base_sample()
+        extreme["Freight"] = [398000.0]
+        res_extreme = predict_invoice_flag(extreme)
+        row_extreme = res_extreme.iloc[0]
+        self.assertEqual(int(row_extreme["Freight_Flag"]), 1)
+        self.assertEqual(int(row_extreme["Rule_Flag"]), 1)
+        self.assertEqual(int(row_extreme["Predicted_Flag"]), 1)
+
+        moderate = self._base_sample()
+        moderate["Freight"] = [700.0]
+        res_moderate = predict_invoice_flag(moderate)
+        self.assertEqual(int(res_moderate["Freight_Flag"].iloc[0]), 1)
+        self.assertEqual(int(res_moderate["Predicted_Flag"].iloc[0]), 1)
+
+        zero_inv_nonzero_freight = self._base_sample()
+        zero_inv_nonzero_freight["invoice_dollars"] = [0.0]
+        zero_inv_nonzero_freight["total_item_dollars"] = [0.0]
+        zero_inv_nonzero_freight["Freight"] = [58.0]
+        self.assertEqual(int(predict_invoice_flag(zero_inv_nonzero_freight)["Freight_Flag"].iloc[0]), 1)
+
+        zero_all = self._base_sample()
+        zero_all["invoice_dollars"] = [0.0]
+        zero_all["total_item_dollars"] = [0.0]
+        zero_all["Freight"] = [0.0]
+        self.assertEqual(int(predict_invoice_flag(zero_all)["Freight_Flag"].iloc[0]), 0)
+
+    def test_freight_fallback_when_freight_model_missing(self):
+        sample = self._base_sample()
+        sample["Freight"] = [398000.0]
+        res = predict_invoice_flag(sample, freight_model_path=None)
+        self.assertEqual(int(res["Freight_Flag"].iloc[0]), 1)
+        self.assertEqual(int(res["Predicted_Flag"].iloc[0]), 1)
 
     def test_column_order_invariance(self):
         sample = self._base_sample()

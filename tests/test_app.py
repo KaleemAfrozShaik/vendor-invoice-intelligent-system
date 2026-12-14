@@ -62,6 +62,26 @@ class TestStreamlitApp(unittest.TestCase):
         self.assertFalse(at.exception)
         self.assertTrue(any("dollar value is $0.00" in w.value for w in at.warning))
 
+    def test_quantity_mismatch_and_freight_anomaly_trigger_high_risk(self):
+        at = AppTest.from_file("app.py").run()
+        self.assertFalse(at.exception)
+
+        # Quantity mismatch only (101 vs 100) -> High Risk
+        at.number_input(key="invoice_quantity").set_value(101)
+        at.button(key="predict_risk_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertTrue(any("High Risk Invoice" in msg.value for msg in at.error))
+        self.assertTrue(any("quantity mismatch" in md.value.lower() for md in at.markdown))
+
+        # Freight anomaly + quantity mismatch (user reported scenario) -> High Risk with both triggers
+        at.number_input(key="freight").set_value(398000.0)
+        at.number_input(key="receiving_delay").set_value(8.5)
+        at.button(key="predict_risk_btn").click().run()
+        self.assertFalse(at.exception)
+        self.assertTrue(any("High Risk Invoice" in msg.value for msg in at.error))
+        self.assertTrue(any("freight cost" in md.value.lower() for md in at.markdown))
+        self.assertTrue(any("quantity mismatch" in md.value.lower() for md in at.markdown))
+
 
 if __name__ == "__main__":
     unittest.main()

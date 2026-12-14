@@ -5,6 +5,7 @@ import streamlit as st
 from inference.predict_freight import predict_freight_cost
 from inference.predict_invoice_flag import (
     DOLLAR_MISMATCH_THRESHOLD,
+    QUANTITY_MISMATCH_THRESHOLD,
     RECEIVING_DELAY_THRESHOLD,
     get_feature_importances,
     predict_invoice_flag,
@@ -117,12 +118,6 @@ with tab2:
             step=10.0,
             key="freight",
         )
-        days_po_to_invoice = st.number_input(
-            "Days PO → Invoice",
-            min_value=0,
-            value=14,
-            key="days_po_invoice",
-        )
 
     with col2:
         st.subheader("PO & Receiving Details")
@@ -160,7 +155,6 @@ with tab2:
             "invoice_quantity": [invoice_quantity],
             "invoice_dollars": [invoice_dollars],
             "Freight": [freight],
-            "days_po_to_invoice": [days_po_to_invoice],
             "total_item_quantity": [total_item_quantity],
             "total_item_dollars": [total_item_dollars],
             "avg_receiving_delay": [avg_receiving_delay],
@@ -172,16 +166,18 @@ with tab2:
         prediction = int(row["Predicted_Flag"])
         ml_flag = int(row["ML_Predicted_Flag"])
         rule_flag = int(row["Rule_Flag"])
+        freight_flag = int(row["Freight_Flag"])
         risk_prob = float(row["Risk_Probability"])
         dollar_mismatch = float(row["Dollar_Mismatch"])
         qty_mismatch = float(row["Quantity_Mismatch"])
+        expected_freight = float(row["Expected_Freight"])
 
         if prediction == 1:
             st.error("⚠️ High Risk Invoice")
         else:
             st.success("✅ Invoice appears normal")
 
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("ML Risk Probability", f"{risk_prob * 100:.1f}%")
         m2.metric(
             "Dollar Mismatch",
@@ -195,16 +191,37 @@ with tab2:
             delta="Exceeds 10d rule" if avg_receiving_delay > RECEIVING_DELAY_THRESHOLD else "Within 10d",
             delta_color="inverse" if avg_receiving_delay > RECEIVING_DELAY_THRESHOLD else "normal",
         )
-        m4.metric("Quantity Mismatch", f"{int(qty_mismatch)} units")
+        qty_count = int(qty_mismatch)
+        m4.metric(
+            "Quantity Mismatch",
+            f"{qty_count} {'unit' if qty_count == 1 else 'units'}",
+            delta="Mismatch detected" if qty_mismatch > QUANTITY_MISMATCH_THRESHOLD else "Exact match",
+            delta_color="inverse" if qty_mismatch > QUANTITY_MISMATCH_THRESHOLD else "normal",
+        )
+        m5.metric(
+            "Freight Cost",
+            f"${freight:,.2f}",
+            delta=f"Expected ${expected_freight:,.2f} (anomalous)" if freight_flag == 1 else f"Expected ${expected_freight:,.2f}",
+            delta_color="inverse" if freight_flag == 1 else "normal",
+        )
 
         reasons = []
         if dollar_mismatch > DOLLAR_MISMATCH_THRESHOLD:
             reasons.append(
                 f"Invoice vs. PO item dollar difference (${dollar_mismatch:,.2f}) exceeds the ${DOLLAR_MISMATCH_THRESHOLD:.0f} threshold."
             )
+        if qty_mismatch > QUANTITY_MISMATCH_THRESHOLD:
+            unit_label = "unit" if qty_count == 1 else "units"
+            reasons.append(
+                f"Invoice vs. PO item quantity mismatch ({qty_count} {unit_label}) exceeds the {QUANTITY_MISMATCH_THRESHOLD}-unit tolerance."
+            )
         if avg_receiving_delay > RECEIVING_DELAY_THRESHOLD:
             reasons.append(
                 f"Average receiving delay ({avg_receiving_delay:.1f} days) exceeds the {RECEIVING_DELAY_THRESHOLD:.0f}-day threshold."
+            )
+        if freight_flag == 1:
+            reasons.append(
+                f"Freight cost (${freight:,.2f}) is anomalous relative to invoice value (${invoice_dollars:,.2f}) and expected freight (${expected_freight:,.2f})."
             )
         if ml_flag == 1:
             reasons.append(
@@ -231,6 +248,7 @@ with tab2:
             st.plotly_chart(fig_imp, width="stretch")
 
         st.caption(
-            "Note: Rule checks enforce exact accounting thresholds (|$difference| > $5 or receiving delay > 10 days), "
+            "Note: Rule checks enforce exact accounting tolerances (|$difference| > $5, quantity mismatch > 0, "
+            "receiving delay > 10 days, or anomalous freight vs. expected/invoice value), "
             "while the Random Forest classifier provides multivariate risk scoring trained on historical proxy labels."
         )

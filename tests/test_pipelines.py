@@ -93,10 +93,18 @@ class TestTrainingPipelines(unittest.TestCase):
     def test_create_invoice_risk_label_thresholds(self):
         normal = {"invoice_dollars": 100.0, "total_item_dollars": 96.0, "avg_receiving_delay": 10.0}
         mismatch = {"invoice_dollars": 100.0, "total_item_dollars": 94.0, "avg_receiving_delay": 5.0}
+        qty_mismatch = {
+            "invoice_dollars": 100.0,
+            "total_item_dollars": 100.0,
+            "invoice_quantity": 11,
+            "total_item_quantity": 10,
+            "avg_receiving_delay": 5.0,
+        }
         delayed = {"invoice_dollars": 100.0, "total_item_dollars": 100.0, "avg_receiving_delay": 10.1}
 
         self.assertEqual(create_invoice_risk_label(normal), 0)
         self.assertEqual(create_invoice_risk_label(mismatch), 1)
+        self.assertEqual(create_invoice_risk_label(qty_mismatch), 1)
         self.assertEqual(create_invoice_risk_label(delayed), 1)
 
     def test_end_to_end_training_on_synthetic_db(self):

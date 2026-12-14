@@ -10,6 +10,7 @@ from sklearn.preprocessing import StandardScaler
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "data" / "inventory.db"
 
 DOLLAR_MISMATCH_THRESHOLD = 5.0
+QUANTITY_MISMATCH_THRESHOLD = 0
 RECEIVING_DELAY_THRESHOLD = 10.0
 
 
@@ -38,7 +39,6 @@ def load_invoice_data(db_path: str | Path = DEFAULT_DB_PATH) -> pd.DataFrame:
             vi.Quantity AS invoice_quantity,
             vi.Dollars AS invoice_dollars,
             vi.Freight,
-            (julianday(vi.InvoiceDate) - julianday(vi.PODate)) AS days_po_to_invoice,
             (julianday(vi.PayDate) - julianday(vi.InvoiceDate)) AS days_to_pay,
             COALESCE(pa.total_brands, 0) AS total_brands,
             COALESCE(pa.total_item_quantity, 0) AS total_item_quantity,
@@ -66,6 +66,12 @@ def create_invoice_risk_label(row) -> int:
 
     if round(abs(invoice_dollars - total_item_dollars), 2) > DOLLAR_MISMATCH_THRESHOLD:
         return 1
+    if "invoice_quantity" in row and "total_item_quantity" in row:
+        inv_qty = row["invoice_quantity"]
+        item_qty = row["total_item_quantity"]
+        if pd.notna(inv_qty) and pd.notna(item_qty):
+            if abs(float(inv_qty) - float(item_qty)) > QUANTITY_MISMATCH_THRESHOLD:
+                return 1
     if avg_delay > RECEIVING_DELAY_THRESHOLD:
         return 1
     return 0
